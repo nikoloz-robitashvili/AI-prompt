@@ -1,65 +1,41 @@
-# Promptly — პრომპტების ბიბლიოთეკა
+# Promptly
 
-მინიმალისტური, ქართულენოვანი აპი AI პრომპტების შესანახად, კატეგორიებად დასალაგებლად და მოსაძებნად. აპს არ სჭირდება build step ან backend; ყველა მონაცემი ინახება ბრაუზერის `localStorage`-ში.
+A minimalist dark-themed web app for saving, organizing and searching AI prompts.
 
-## გაშვება
+**Live demo:** https://nikoloz-robitashvili.github.io/AI-prompt/
 
-გახსენით `index.html` პირდაპირ ბრაუზერში (ორჯერ დააწკაპუნეთ ფაილზე ან გამოიყენეთ **Open With**). აპი ჩვეულებრივი, მიმდევრობით ჩატვირთული JavaScript სკრიპტებით მუშაობს — build step, ES modules ან ლოკალური სერვერი საჭირო არ არის.
+## Features
 
-მონაცემები ინახება იმავე ბრაუზერის `localStorage`-ში. ბრაუზერის მიხედვით `file://` გვერდების საცავის ქცევა შეიძლება განსხვავდებოდეს; გამოიყენეთ იგივე ბრაუზერი და იგივე ფაილის მდებარეობა, ხოლო სარეზერვო ასლისთვის პერიოდულად გაიტანეთ JSON.
+- Organize prompts by category (Text, Video, Image, Audio)
+- Add, rename and delete categories and their parameters
+- Create, edit, duplicate and delete prompts
+- Search by title, text, tags and parameters
+- Mark favorites and sort prompts
+- Copy a prompt with one click
+- Export and import your data as JSON
 
-## ფაილების სტრუქტურა
+> The app interface is in Georgian.
 
-- `index.html` — სემანტიკური გვერდის სტრუქტურა და ხელმისაწვდომი კონტროლები.
-- `css/styles.css` — მუქი, responsive დიზაინი და მობილური გვერდითი მენიუ.
-- `js/storage.js` — საწყისი მონაცემები, JSON სქემის შემოწმება და `localStorage`-ზე წვდომა (`PromptlyStorage`).
-- `js/state.js` — აპის მდგომარეობა და კატეგორიების, პარამეტრებისა და პრომპტების ცვლილებები (`PromptlyState`).
-- `js/search.js` — ტექსტის ძიება, კატეგორიის/რჩეულების ფილტრები და დალაგება (`PromptlySearch`).
-- `js/ui.js` — DOM-ის უსაფრთხო შექმნა, ბარათები, ფორმები, დიალოგები და შეტყობინებები (`PromptlyUI`).
-- `js/app.js` — სკრიპტების დაკავშირება და აპის მოქმედებები.
+## Tech Stack
 
-`index.html`-ში სკრიპტები ჩატვირთულია `defer` ატრიბუტითა და საჭირო რიგითობით: storage, state, search, UI, app. ისინი ES module-ებსა და `import`/`export` სინტაქსს არ იყენებენ, ამიტომ `file://` რეჟიმშიც იტვირთება.
+HTML, CSS and vanilla JavaScript. No frameworks, build step or backend.
 
-## მონაცემთა მოდელი
+## Getting Started
 
-ერთი ვერსირებული ობიექტი ინახება `promptly-library-v1` გასაღებით:
+1. Clone the repository:
+   ```bash
+   git clone https://github.com/nikoloz-robitashvili/AI-prompt.git
+   ```
+2. Open `index.html` in your browser.
 
-```json
-{
-  "version": 1,
-  "categories": [
-    {
-      "id": "text",
-      "name": "Text",
-      "parameters": [
-        { "id": "tone", "name": "ტონი", "type": "select", "options": ["მეგობრული"] }
-      ]
-    }
-  ],
-  "prompts": [
-    {
-      "id": "prompt-id",
-      "title": "სათაური",
-      "text": "პრომპტის ტექსტი",
-      "categoryId": "text",
-      "parameterValues": { "tone": "მეგობრული" },
-      "tags": ["იდეა"],
-      "favorite": false,
-      "createdAt": "2026-01-01T12:00:00.000Z",
-      "updatedAt": "2026-01-01T12:00:00.000Z"
-    }
-  ]
-}
+## Project Structure
+
+```text
+index.html
+css/    styles
+js/     application logic
 ```
 
-პარამეტრის ტიპებია მოკლე ტექსტი (`text`), რიცხვი (`number`) და ჩამოსაშლელი სია (`select`). ყველა კატეგორიას თავისი პარამეტრები აქვს. საწყისად იქმნება Text, Video, Image და Audio კატეგორიები რამდენიმე სასარგებლო პარამეტრით.
+## Data Storage
 
-## გამოყენება და მონაცემების უსაფრთხოება
-
-- პრომპტის შესაქმნელად გამოიყენეთ „ახალი პრომპტი“ ან კლავიატურაზე `N`; `Ctrl/Cmd + K` ძიებაზე გადაგიყვანთ.
-- კატეგორიები და მათი პარამეტრები იმართება გვერდითი მენიუდან.
-- კატეგორიის წაშლისას მისი პრომპტების სხვა კატეგორიაში გადატანა ან პრომპტებთან ერთად წაშლა შეგიძლიათ.
-- ძიება ამოწმებს სათაურს, ტექსტს, ტეგებს, პარამეტრების სახელებსა და მნიშვნელობებს; მუშაობს ქართულ და ინგლისურ ტექსტზე.
-- ექსპორტი ქმნის JSON სარეზერვო ფაილს. იმპორტი ამოწმებს ვერსიასა და მონაცემთა სტრუქტურას, შემდეგ კი მომხმარებლის დასტურის შემდეგ მთლიანად ანაცვლებს მიმდინარე ბიბლიოთეკას.
-- დაზიანებული შენახული მონაცემები ავტომატურად არ იშლება ან გადაიწერება. საცავის სავსეობის ან ჩაწერის შეცდომა ნაჩვენებია შეტყობინებით.
-- მომხმარებლის ტექსტი DOM-ში ტექსტურ კვანძებად ემატება და HTML-ად არ ინტერპრეტირდება.
+Prompts are saved in your browser's localStorage. They are not synced between browsers or devices, and clearing site data deletes them. Use JSON export to keep a backup.
