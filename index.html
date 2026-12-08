@@ -1,0 +1,123 @@
+<!doctype html>
+<html lang="ka">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="theme-color" content="#0b0a0c">
+    <meta name="description" content="AI პრომპტების პირადი ბიბლიოთეკა">
+    <title>Promptly — პრომპტების ბიბლიოთეკა</title>
+    <link rel="stylesheet" href="./css/styles.css">
+    <script defer src="./js/storage.js"></script>
+    <script defer src="./js/state.js"></script>
+    <script defer src="./js/search.js"></script>
+    <script defer src="./js/ui.js"></script>
+    <script defer src="./js/app.js"></script>
+  </head>
+  <body>
+    <div class="app-shell">
+      <div class="scrim" id="scrim" hidden></div>
+      <aside class="sidebar" id="sidebar" aria-label="ნავიგაცია">
+        <a class="brand" href="#" aria-label="Promptly — მთავარი">
+          <span class="brand-mark" aria-hidden="true">p</span>
+          <span>promptly<span class="brand-period">.</span></span>
+        </a>
+
+        <button class="new-prompt-button" id="new-prompt-button" type="button">
+          <span aria-hidden="true">＋</span> ახალი პრომპტი
+          <kbd>N</kbd>
+        </button>
+
+        <div class="nav-label">ბიბლიოთეკა</div>
+        <nav class="category-nav" id="category-nav" aria-label="პრომპტების კატეგორიები"></nav>
+
+        <div class="sidebar-bottom">
+          <button class="sidebar-action" id="manage-categories-button" type="button">
+            <span class="action-icon" aria-hidden="true">⚙</span>
+            <span>კატეგორიების მართვა</span>
+          </button>
+          <div class="sidebar-divider"></div>
+          <div class="backup-heading">სარეზერვო ასლი <span>JSON</span></div>
+          <div class="backup-actions">
+            <button class="sidebar-action backup-action" id="export-button" type="button">
+              <span class="action-icon" aria-hidden="true">↗</span>
+              <span>JSON-ის ექსპორტი</span>
+            </button>
+            <button class="sidebar-action backup-action" id="import-button" type="button">
+              <span class="action-icon" aria-hidden="true">↙</span>
+              <span>JSON-ის იმპორტი</span>
+            </button>
+          </div>
+          <input id="import-file" type="file" accept="application/json,.json" hidden>
+          <div class="sidebar-footnote">
+            <span class="privacy-dot" aria-hidden="true"></span>
+            <span>თქვენი მონაცემები მხოლოდ ამ მოწყობილობაზე ინახება</span>
+          </div>
+        </div>
+      </aside>
+
+      <main class="main-content">
+        <header class="topbar">
+          <button class="icon-button mobile-menu-button" id="mobile-menu-button" type="button" aria-label="მენიუს გახსნა" aria-expanded="false">
+            <span aria-hidden="true">☰</span>
+          </button>
+          <div class="search-wrap">
+            <span class="search-icon" aria-hidden="true">⌕</span>
+            <label class="sr-only" for="search-input">პრომპტების ძიება</label>
+            <input id="search-input" type="search" placeholder="მოძებნე პრომპტი, ტეგი ან პარამეტრი…" autocomplete="off">
+            <kbd class="search-shortcut">⌘ K</kbd>
+          </div>
+          <button class="top-add-button" id="top-new-prompt-button" type="button">
+            <span aria-hidden="true">＋</span><span class="top-add-label">ახალი პრომპტი</span>
+          </button>
+        </header>
+
+        <section class="content-area" aria-labelledby="page-title">
+          <div class="page-heading">
+            <div>
+              <div class="eyebrow" id="page-eyebrow">თქვენი სივრცე</div>
+              <h1 id="page-title">ყველა პრომპტი</h1>
+              <p class="page-subtitle" id="page-subtitle">შეინახე იდეები ერთ მოწესრიგებულ სივრცეში.</p>
+            </div>
+            <div class="heading-decoration" aria-hidden="true">
+              <span class="decorative-star">✳</span>
+              <span>იდეები, რომლებიც მუშაობს</span>
+            </div>
+          </div>
+
+          <div class="toolbar">
+            <div class="filter-group" role="group" aria-label="პრომპტების ფილტრები">
+              <button class="filter-chip is-active" id="all-filter" type="button" aria-pressed="true">ყველა</button>
+              <button class="filter-chip" id="favorites-filter" type="button" aria-pressed="false">
+                <span aria-hidden="true">♡</span> რჩეულები
+              </button>
+            </div>
+            <label class="sort-control">
+              <span>დალაგება:</span>
+              <select id="sort-select" aria-label="დალაგების წესი">
+                <option value="updated-desc">ბოლოს განახლებული</option>
+                <option value="created-desc">ახლად დამატებული</option>
+                <option value="title-asc">სათაური ა–ჰ</option>
+                <option value="title-desc">სათაური ჰ–ა</option>
+              </select>
+            </label>
+          </div>
+
+          <div class="results-meta" id="results-meta" aria-live="polite"></div>
+          <div class="prompt-grid" id="prompt-grid"></div>
+          <div class="empty-state" id="empty-state" hidden>
+            <div class="empty-art" aria-hidden="true"><span>✳</span><i></i><b></b></div>
+            <h2 id="empty-title">აქ ჯერ არაფერია</h2>
+            <p id="empty-description">შექმენი პირველი პრომპტი და შეინახე შენი კარგი იდეები.</p>
+            <button class="primary-button" id="empty-create-button" type="button">＋ ახალი პრომპტი</button>
+          </div>
+        </section>
+        <footer class="main-footer"><span>შექმნილია იდეებისთვის</span><span class="footer-heart" aria-hidden="true">♥</span><span>შენი ბიბლიოთეკა, შენი წესები</span></footer>
+      </main>
+    </div>
+
+    <dialog class="app-dialog" id="app-dialog" aria-labelledby="dialog-title">
+      <div class="dialog-content" id="dialog-content"></div>
+    </dialog>
+    <div class="toast-region" id="toast-region" aria-live="polite" aria-atomic="true"></div>
+  </body>
+</html>
