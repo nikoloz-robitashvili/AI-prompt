@@ -1,55 +1,59 @@
 # Promptly
 
-A minimalist dark-themed web app for saving, organizing and searching AI prompts.
+A minimalist dark-themed web app for saving, organizing and searching AI prompts. Sign in with your account and your library is available on every device.
 
 **Live demo:** https://nikoloz-robitashvili.github.io/AI-prompt/
 
 ## Features
 
+- Account sign up and sign in (email and password)
+- Cloud sync: prompts, categories and parameters are available on all your devices
 - Organize prompts by category (Text, Video, Image, Audio)
 - Add, rename and delete categories and their parameters
 - Create, edit, duplicate and delete prompts
 - Search by title, text, tags and parameters
 - Mark favorites and sort prompts
 - Copy a prompt with one click
-- Export and import your data as JSON
-- Sync prompts, categories and parameters with Supabase
+- Export and import your data as a JSON backup
 
 > The app interface is in Georgian.
 
 ## Tech Stack
 
-HTML, CSS and vanilla JavaScript. No frameworks or build step. Supabase provides authentication and cloud storage.
+- HTML, CSS and vanilla JavaScript (no frameworks, no build step)
+- [Supabase](https://supabase.com) for authentication and the database
+- GitHub Pages for hosting
 
-## Supabase Setup
+## Project Structure
 
-1. Create a project at [supabase.com](https://supabase.com/).
-2. In the Supabase dashboard, open **SQL Editor**, paste the contents of `supabase-schema.sql`, and run it. This creates the tables, user-scoped Row Level Security policies and atomic library-sync function.
-3. In **Project Settings → API**, copy the Project URL and the `anon` public key.
-4. Open `js/config.js` and replace the clearly marked placeholders:
-   ```js
-   window.PROMPTLY_SUPABASE_CONFIG = {
-     url: "YOUR_SUPABASE_PROJECT_URL",
-     anonKey: "YOUR_SUPABASE_ANON_KEY"
-   };
-   ```
-5. In **Authentication → URL Configuration**, add your deployed GitHub Pages URL to the allowed redirect/site URLs. Configure email confirmation to match your preferred sign-up flow.
+```text
+index.html
+assets/                  logo and favicon
+css/                     styles
+js/                      application logic
+  config.js              Supabase URL and publishable key
+supabase-schema.sql      database tables and security policies
+```
 
-The app loads the Supabase JavaScript client from its CDN. The project URL and public anon key are intended for browser use; Row Level Security restricts each account to its own rows. Do not put private credentials in the client configuration.
+## Setup
 
-## Run Locally
+To run your own copy:
 
-Open `index.html` in a browser after configuring Supabase. You can also serve the repository with any static file server; no installation or build command is needed. On first sign-in, if the cloud library is empty and this browser has saved data, the app offers to upload it.
+1. Create a free project at [supabase.com](https://supabase.com).
+2. In the Supabase dashboard, open **SQL Editor**, paste the contents of `supabase-schema.sql` and click **Run**.
+3. Open **Authentication → Sign In / Providers** and make sure **Email** is enabled.
+4. Open **Project Settings → API Keys** and copy your **Project URL** and **Publishable key**.
+5. Paste both values into `js/config.js`.
+6. Open `index.html` in your browser, or deploy the folder with GitHub Pages.
+7. For a deployed site, open **Authentication → URL Configuration** in Supabase and set **Site URL** to your site address.
 
-## Enable GitHub Pages
+## Security
 
-1. Push the repository, including your configured `js/config.js`, to GitHub.
-2. Open the repository **Settings → Pages**.
-3. Under **Build and deployment**, choose **Deploy from a branch**, select the branch containing the app and the repository root (`/`), then save.
-4. Add the published URL to the Supabase Authentication URL configuration.
+- Row Level Security is enabled on all tables, so each user can read and write only their own data.
+- The publishable key in `js/config.js` is meant to be public.
+- Never put a `secret` or `service_role` key in this project or commit it to GitHub.
+- Do not commit exported JSON backups, because they contain your prompts.
 
-Because this is a static app, GitHub Pages serves the HTML, CSS and JavaScript directly; there is no build step.
+## Backups
 
-## Data and Backups
-
-The app keeps a local cache for quick loading and offline access, and syncs changes to the signed-in user's Supabase account when online. If a cloud save fails, the app reports the problem and keeps the local copy. JSON export and import remain available as backups.
+Use the JSON export button regularly to keep a local backup, and the import button to restore it.
