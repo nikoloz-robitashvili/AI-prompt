@@ -1,9 +1,13 @@
 (function () {
-const { parseImport } = window.PromptlyStorage;
+const {
+  createDefaultData, getSupabaseClient, hasCompletedLegacyMigration,
+  loadCloudData, markLegacyMigrationComplete, parseImport, readData,
+  readUserCache, setUserId, uploadData
+} = window.PromptlyStorage;
 const {
   addCategory, deleteCategory, deleteParameter, deletePrompt, duplicatePrompt,
-  getInitialWarning, getState, initializeState, renameCategory, replaceAllData,
-  saveParameter, savePrompt, subscribe, toggleFavorite
+  getInitialWarning, getState, hydrateData, initializeState, renameCategory,
+  replaceAllData, saveParameter, savePrompt, subscribe, toggleFavorite
 } = window.PromptlyState;
 const {
   closeDialog, initializeUI, render, renderCategories, renderDeleteCategory,
@@ -12,6 +16,11 @@ const {
 } = window.PromptlyUI;
 
 initializeState();
+const legacyResult = readData();
+const legacyData = legacyResult.data;
+const defaultData = createDefaultData();
+const legacyHasLibrary = legacyResult.hasStoredData &&
+  (legacyData.prompts.length > 0 || JSON.stringify(legacyData.categories) !== JSON.stringify(defaultData.categories));
 
 function safely(action) {
   try {
@@ -160,4 +169,155 @@ subscribe(render);
 
 const warning = getInitialWarning();
 if (warning) toast(warning, true);
+
+const authScreen = document.querySelector("#auth-screen");
+const appShell = document.querySelector("#app-shell");
+const authForm = document.querySelector("#auth-form");
+const authMessage = document.querySelector("#auth-message");
+const authSubmit = document.querySelector("#auth-submit");
+const authModeButton = document.querySelector("#auth-mode-button");
+const passwordInput = document.querySelector("#auth-password");
+const accountEmail = document.querySelector("#account-email");
+const client = getSupabaseClient();
+let creatingAccount = false;
+let handledUserId = null;
+let sessionVersion = 0;
+
+function setAuthMessage(message, error = false) {
+  authMessage.textContent = message;
+  authMessage.classList.toggle("is-error", error);
+}
+
+authModeButton.addEventListener("click", () => {
+  creatingAccount = !creatingAccount;
+  authSubmit.textContent = creatingAccount ? "ანგარიშის შექმნა" : "შესვლა";
+  authModeButton.textContent = creatingAccount
+    ? "უკვე გაქვს ანგარიში? შედი"
+    : "ანგარიში არ გაქვს? დარეგისტრირდი";
+  passwordInput.autocomplete = creatingAccount ? "new-password" : "current-password";
+  setAuthMessage("");
+});
+
+authForm.addEventListener("submit", async event => {
+  event.preventDefault();
+  if (!client) {
+    setAuthMessage("Supabase ჯერ არ არის კონფიგურირებული. შეამოწმე js/config.js.", true);
+    return;
+  }
+  authSubmit.disabled = true;
+  setAuthMessage("");
+  try {
+    const credentials = {
+      email: document.querySelector("#auth-email").value.trim(),
+      password: passwordInput.value
+    };
+    const result = creatingAccount
+      ? await client.auth.signUp(credentials)
+      : await client.auth.signInWithPassword(credentials);
+    if (result.error) throw result.error;
+    if (creatingAccount && !result.data.session) {
+      setAuthMessage("ანგარიში შეიქმნა. შესვლამდე დაადასტურე ელფოსტა.");
+    } else {
+      await activateSession(result.data.session);
+    }
+  } catch (error) {
+    setAuthMessage(`ავტორიზაცია ვერ შესრულდა: ${error.message}`, true);
+  } finally {
+    authSubmit.disabled = false;
+  }
+});
+
+async function activateSession(session) {
+  const user = session?.user || null;
+  const userId = user?.id || null;
+  if (userId === handledUserId) return;
+  handledUserId = userId;
+  const currentVersion = ++sessionVersion;
+  setUserId(userId);
+
+  if (!userId) {
+    appShell.hidden = true;
+    authScreen.hidden = false;
+    accountEmail.textContent = "";
+    setAuthMessage("");
+    return;
+  }
+
+  authScreen.hidden = true;
+  appShell.hidden = false;
+  appShell.setAttribute("inert", "");
+  accountEmail.textContent = user.email || "";
+  const userCache = readUserCache(userId);
+  const hasMigrated = hasCompletedLegacyMigration();
+  const migrationData = userCache.hasStoredData
+    ? userCache.data
+    : !hasMigrated && legacyHasLibrary ? legacyData : null;
+  hydrateData(migrationData || createDefaultData(), false);
+  if (userCache.warning) toast(userCache.warning, true);
+
+  try {
+    const cloud = await loadCloudData();
+    if (currentVersion !== sessionVersion) return;
+    if (cloud.isEmpty) {
+      if (migrationData) {
+        const shouldUpload = window.confirm(
+          `ღრუბელი ცარიელია. ატვირთო ამ მოწყობილობაზე არსებული ${migrationData.categories.length} კატეგორია და ${migrationData.prompts.length} პრომპტი?`
+        );
+        if (shouldUpload) {
+          await uploadData(userId, migrationData);
+          if (currentVersion !== sessionVersion) return;
+          hydrateData(migrationData);
+          toast("მონაცემები ღრუბელში აიტვირთა.");
+        } else {
+          hydrateData(createDefaultData(), false);
+        }
+      } else {
+        hydrateData(createDefaultData(), false);
+      }
+    } else {
+      hydrateData(cloud.data);
+      toast("მონაცემები ღრუბლიდან ჩაიტვირთა.");
+    }
+    if (!hasMigrated) markLegacyMigrationComplete();
+    if (currentVersion === sessionVersion) appShell.removeAttribute("inert");
+  } catch (error) {
+    if (currentVersion === sessionVersion) {
+      appShell.removeAttribute("inert");
+      toast(`ღრუბლიდან მონაცემების ჩატვირთვა ვერ მოხერხდა. ნაჩვენებია ამ მოწყობილობის ასლი. ${error.message}`, true);
+    }
+  }
+}
+
+document.querySelector("#sign-out-button").addEventListener("click", async () => {
+  try {
+    const { error } = await client.auth.signOut();
+    if (error) throw error;
+    await activateSession(null);
+  } catch (error) {
+    toast(`გასვლა ვერ მოხერხდა: ${error.message}`, true);
+  }
+});
+
+window.addEventListener("promptly:sync-error", event => toast(event.detail.message, true));
+window.addEventListener("offline", () => toast("ინტერნეტი გაითიშა. ცვლილებები ამ მოწყობილობაზე შენარჩუნდება.", true));
+window.addEventListener("online", () => {
+  toast("ინტერნეტი აღდგა.");
+  window.PromptlyStorage.syncCurrentData(getState());
+});
+
+if (!client) {
+  authSubmit.disabled = true;
+  authModeButton.disabled = true;
+  setAuthMessage("Supabase ჯერ არ არის კონფიგურირებული. შეავსე URL და anon key js/config.js-ში.", true);
+} else {
+  client.auth.onAuthStateChange((_event, session) => {
+    window.setTimeout(() => activateSession(session), 0);
+  });
+  client.auth.getSession().then(({ data, error }) => {
+    if (error) throw error;
+    return activateSession(data.session);
+  }).catch(error => {
+    setAuthMessage(`სესიის შემოწმება ვერ მოხერხდა: ${error.message}`, true);
+  });
+}
 })();

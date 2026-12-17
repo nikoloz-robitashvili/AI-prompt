@@ -1,5 +1,15 @@
 (function () {
 const STORAGE_KEY = "promptly-library-v1";
+const LEGACY_MIGRATION_KEY = "promptly-library-legacy-migrated";
+const config = window.PROMPTLY_SUPABASE_CONFIG || {};
+const supabaseClient = window.supabase && config.url && config.anonKey &&
+  !config.url.startsWith("YOUR_") && !config.anonKey.startsWith("YOUR_")
+  ? window.supabase.createClient(config.url, config.anonKey)
+  : null;
+let activeUserId = null;
+let cloudQueue = Promise.resolve();
+let latestCloudWrite = 0;
+let cloudWritePending = false;
 
 const defaultCategories = [
   {
@@ -116,26 +126,170 @@ function readData() {
   try {
     raw = localStorage.getItem(STORAGE_KEY);
   } catch (error) {
-    return { data: createDefaultData(), warning: `ბრაუზერის საცავის წაკითხვა ვერ მოხერხდა: ${error.message}` };
+    return { data: createDefaultData(), warning: `ბრაუზერის საცავის წაკითხვა ვერ მოხერხდა: ${error.message}`, hasStoredData: false };
   }
-  if (raw === null) return { data: createDefaultData(), warning: "" };
+  if (raw === null) return { data: createDefaultData(), warning: "", hasStoredData: false };
   try {
-    return { data: validateData(JSON.parse(raw)), warning: "" };
+    return { data: validateData(JSON.parse(raw)), warning: "", hasStoredData: true };
   } catch (error) {
-    return { data: createDefaultData(), warning: `შენახული მონაცემები დაზიანებულია. ნაჩვენებია ცარიელი ბიბლიოთეკა; არსებული საცავი არ შეცვლილა. ${error.message}` };
+    return { data: createDefaultData(), warning: `შენახული მონაცემები დაზიანებულია. ნაჩვენებია ცარიელი ბიბლიოთეკა; არსებული საცავი არ შეცვლილა. ${error.message}`, hasStoredData: false };
   }
 }
 
-function writeData(data) {
+function cacheKeyForUser(userId) {
+  return `${STORAGE_KEY}:user:${userId}`;
+}
+
+function readUserCache(userId) {
+  let raw;
+  try {
+    raw = localStorage.getItem(cacheKeyForUser(userId));
+  } catch (error) {
+    return { data: createDefaultData(), warning: `ბრაუზერის საცავის წაკითხვა ვერ მოხერხდა: ${error.message}`, hasStoredData: false };
+  }
+  if (raw === null) return { data: createDefaultData(), warning: "", hasStoredData: false };
+  try {
+    return { data: validateData(JSON.parse(raw)), warning: "", hasStoredData: true };
+  } catch (error) {
+    return { data: createDefaultData(), warning: `შენახული მონაცემები დაზიანებულია. ნაჩვენებია ცარიელი ბიბლიოთეკა; არსებული საცავი არ შეცვლილა. ${error.message}`, hasStoredData: false };
+  }
+}
+
+function cacheData(data) {
   validateData(data);
   try {
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(data));
-    return true;
+    const key = activeUserId ? cacheKeyForUser(activeUserId) : STORAGE_KEY;
+    localStorage.setItem(key, JSON.stringify(data));
   } catch (error) {
     const message = error && error.name === "QuotaExceededError"
       ? "ბრაუზერის საცავი სავსეა. გაათავისუფლე ადგილი ან გაიტანე მონაცემები."
       : `მონაცემების შენახვა ვერ მოხერხდა: ${error.message}`;
     throw new Error(message);
+  }
+}
+
+function dispatchSyncError(error) {
+  const offline = !navigator.onLine;
+  const detail = offline
+    ? "ინტერნეტი არ არის. ცვლილებები ამ მოწყობილობაზე შენარჩუნებულია და ღრუბელში არ აიტვირთა."
+    : `ღრუბელში შენახვა ვერ მოხერხდა. ცვლილებები ამ მოწყობილობაზე შენარჩუნებულია. ${error.message || ""}`;
+  window.dispatchEvent(new CustomEvent("promptly:sync-error", { detail: { message: detail } }));
+}
+
+function rowsFor(data) {
+  return {
+    categories: data.categories.map(category => ({ id: category.id, name: category.name })),
+    parameters: data.categories.flatMap(category => category.parameters.map(parameter => ({
+      id: parameter.id,
+      category_id: category.id,
+      name: parameter.name,
+      type: parameter.type,
+      options: parameter.options
+    }))),
+    prompts: data.prompts.map(prompt => ({
+      id: prompt.id,
+      title: prompt.title,
+      text: prompt.text,
+      category_id: prompt.categoryId,
+      parameter_values: prompt.parameterValues,
+      tags: prompt.tags,
+      favorite: prompt.favorite,
+      created_at: prompt.createdAt,
+      updated_at: prompt.updatedAt
+    }))
+  };
+}
+
+async function uploadData(userId, data) {
+  if (!supabaseClient) throw new Error("Supabase-ის კონფიგურაცია ჯერ არ არის შევსებული.");
+  if (activeUserId !== userId) throw new Error("ანგარიში შეიცვალა; მონაცემები არ აიტვირთა.");
+  validateData(data);
+  const rows = rowsFor(data);
+  const { error } = await supabaseClient.rpc("replace_promptly_library", {
+    p_categories: rows.categories,
+    p_parameters: rows.parameters,
+    p_prompts: rows.prompts
+  });
+  if (error) throw error;
+}
+
+function queueCloudWrite(data) {
+  const userId = activeUserId;
+  const snapshot = JSON.parse(JSON.stringify(data));
+  const writeId = ++latestCloudWrite;
+  cloudWritePending = true;
+  cloudQueue = cloudQueue.then(async () => {
+    if (activeUserId !== userId) return;
+    await uploadData(userId, snapshot);
+    if (writeId === latestCloudWrite) cloudWritePending = false;
+  }).catch(dispatchSyncError);
+}
+
+function syncCurrentData(data) {
+  if (activeUserId && cloudWritePending) queueCloudWrite(data);
+  return cloudQueue;
+}
+
+function writeData(data) {
+  cacheData(data);
+  if (activeUserId) queueCloudWrite(data);
+  return true;
+}
+
+async function loadCloudData() {
+  if (!supabaseClient) throw new Error("Supabase-ის კონფიგურაცია ჯერ არ არის შევსებული.");
+  const [categoryResult, parameterResult, promptResult] = await Promise.all([
+    supabaseClient.from("categories").select("id,name"),
+    supabaseClient.from("parameters").select("id,category_id,name,type,options"),
+    supabaseClient.from("prompts").select("id,title,text,category_id,parameter_values,tags,favorite,created_at,updated_at")
+  ]);
+  if (categoryResult.error) throw categoryResult.error;
+  if (parameterResult.error) throw parameterResult.error;
+  if (promptResult.error) throw promptResult.error;
+
+  const categories = categoryResult.data.map(category => ({
+    id: category.id,
+    name: category.name,
+    parameters: parameterResult.data
+      .filter(parameter => parameter.category_id === category.id)
+      .map(parameter => ({ id: parameter.id, name: parameter.name, type: parameter.type, options: parameter.options || [] }))
+  }));
+  const prompts = promptResult.data.map(prompt => ({
+    id: prompt.id,
+    title: prompt.title,
+    text: prompt.text,
+    categoryId: prompt.category_id,
+    parameterValues: prompt.parameter_values || {},
+    tags: prompt.tags || [],
+    favorite: prompt.favorite,
+    createdAt: prompt.created_at,
+    updatedAt: prompt.updated_at
+  }));
+  const data = validateData({ version: 1, categories, prompts });
+  return { data, isEmpty: !categoryResult.data.length && !parameterResult.data.length && !promptResult.data.length };
+}
+
+function setUserId(userId) {
+  if (activeUserId !== userId) {
+    latestCloudWrite += 1;
+    cloudWritePending = false;
+  }
+  activeUserId = userId;
+}
+
+function hasCompletedLegacyMigration() {
+  try {
+    return localStorage.getItem(LEGACY_MIGRATION_KEY) === "true";
+  } catch (error) {
+    return false;
+  }
+}
+
+function markLegacyMigrationComplete() {
+  try {
+    localStorage.setItem(LEGACY_MIGRATION_KEY, "true");
+  } catch (error) {
+    throw new Error(`მიგრაციის მდგომარეობის შენახვა ვერ მოხერხდა: ${error.message}`);
   }
 }
 
@@ -149,5 +303,9 @@ function parseImport(text) {
   return validateData(parsed);
 }
 
-window.PromptlyStorage = { createDefaultData, readData, writeData, parseImport };
+window.PromptlyStorage = {
+  createDefaultData, readData, readUserCache, writeData, cacheData, parseImport,
+  getSupabaseClient: () => supabaseClient, setUserId, loadCloudData, uploadData, syncCurrentData,
+  hasCompletedLegacyMigration, markLegacyMigrationComplete
+};
 })();

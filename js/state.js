@@ -1,5 +1,5 @@
 (function () {
-const { createDefaultData, readData, writeData } = window.PromptlyStorage;
+const { cacheData, createDefaultData, readData, writeData } = window.PromptlyStorage;
 
 let data;
 let warning;
@@ -165,6 +165,12 @@ function replaceAllData(next) {
   commit(next);
 }
 
+function hydrateData(next) {
+  cacheData(next);
+  data = next;
+  listeners.forEach(listener => listener(data));
+}
+
 function resetToDefaults() {
   commit(createDefaultData());
 }
@@ -172,6 +178,6 @@ function resetToDefaults() {
 window.PromptlyState = {
   initializeState, getState, getInitialWarning, subscribe, savePrompt, deletePrompt,
   duplicatePrompt, toggleFavorite, addCategory, renameCategory, deleteCategory,
-  saveParameter, deleteParameter, replaceAllData, resetToDefaults
+  saveParameter, deleteParameter, replaceAllData, hydrateData, resetToDefaults
 };
 })();
